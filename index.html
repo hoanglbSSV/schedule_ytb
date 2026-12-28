@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lịch phát hành YouTube</title>
+  <meta name="description" content="Bảng theo dõi và nhắc lịch đăng YouTube Long & Shorts cho hệ thống đa kênh." />
+
+  <!-- Fonts: Montserrat (hỗ trợ đầy đủ tiếng Việt) + IBM Plex Mono (code) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=Montserrat:wght@400;500;600;700&display=swap"
+    rel="stylesheet" />
+
+  <!-- Flatpickr Date/Time Picker -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.css" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+
+<body>
+  <!-- Sticky Top Navigation -->
+  <header class="navbar">
+    <div class="navbar-inner">
+      <div class="nav-left">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="16" height="12" viewBox="0 0 16 12" fill="none">
+            <rect width="16" height="12" rx="3" fill="#DC2626" />
+            <path d="M6.25 3.4L10.75 6L6.25 8.6V3.4Z" fill="white" />
+          </svg>
+        </div>
+        <h1 class="nav-title">Lịch phát hành</h1>
+        <span class="nav-divider" aria-hidden="true"></span>
+        <div id="liveClock" class="nav-clock">Đang tải...</div>
+      </div>
+
+      <div class="nav-right">
+        <span id="savePill" class="save-indicator">Đã lưu</span>
+
+        <button type="button" id="notifyBtn" class="btn btn-ghost" title="Bật thông báo nhắc lịch trên trình duyệt">
+          <i data-lucide="bell"></i>
+          <span>Thông báo</span>
+        </button>
+
+        <button type="button" id="copySyncUrlBtn" class="btn btn-ghost"
+          title="Copy link chứa dữ liệu hiện tại để mở trên điện thoại / máy khác">
+          <i data-lucide="link-2"></i>
+          <span>Link đồng bộ</span>
+        </button>
+
+        <button type="button" id="importFileBtn" class="btn btn-ghost" title="Nạp file data.js hoặc JSON">
+          <i data-lucide="folder-open"></i>
+          <span>Nạp file</span>
+        </button>
+        <input type="file" id="importFileInput" accept=".js,.json" hidden />
+
+        <button type="button" id="resetDefaultBtn" class="btn btn-ghost"
+          title="Khôi phục về cấu hình gốc trong data.js">
+          <i data-lucide="rotate-ccw"></i>
+        </button>
+
+        <button type="button" id="exportDataJsBtn" class="btn btn-solid"
+          title="Xuất file data.js để commit lên GitHub Pages">
+          <i data-lucide="download"></i>
+          <span>Xuất data.js</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- Banner khi phát hiện file data.js trên GitHub Pages mới hơn dữ liệu lưu trong trình duyệt -->
+    <div id="updateBanner" class="notice-banner" hidden>
+      <div class="notice-text">
+        <i data-lucide="info"></i>
+        <span>Phát hiện file <code>data.js</code> vừa có bản cập nhật mới. Bạn muốn áp dụng dữ liệu từ
+          <code>data.js</code> hay giữ bản đang lưu trên trình duyệt?</span>
+      </div>
+      <div class="notice-actions">
+        <button type="button" id="applyNewDataJsBtn" class="btn btn-solid btn-sm">Áp dụng data.js</button>
+        <button type="button" id="keepBrowserDataBtn" class="btn btn-outline btn-sm">Giữ bản hiện tại</button>
+      </div>
+    </div>
+
+    <!-- SECTION 1: HÀNG ĐỢI LÊN SÓNG (LEDGER TABLE) -->
+    <section class="panel" aria-labelledby="queueHeading">
+      <div class="panel-toolbar">
+        <div class="filter-tabs" role="tablist" aria-label="Lọc theo mức độ gấp">
+          <button type="button" class="filter-tab active" data-filter="all">
+            Tất cả <span id="countAll" class="tab-count">0</span>
+          </button>
+          <button type="button" class="filter-tab" data-filter="overdue">
+            <span class="status-dot dot-danger"></span>
+            Quá hạn / Hôm nay <span id="kpiOverdueVal" class="tab-count">0</span>
+          </button>
+          <button type="button" class="filter-tab" data-filter="urgent">
+            <span class="status-dot dot-warn"></span>
+            Sắp đến hạn <span id="kpiUrgentVal" class="tab-count">0</span>
+          </button>
+          <button type="button" class="filter-tab" data-filter="soon">
+            <span class="status-dot dot-soon"></span>
+            Chuẩn bị <span id="kpiSoonVal" class="tab-count">0</span>
+          </button>
+          <button type="button" class="filter-tab" data-filter="safe">
+            <span class="status-dot dot-safe"></span>
+            An toàn <span id="kpiSafeVal" class="tab-count">0</span>
+          </button>
+        </div>
+
+        <div class="toolbar-controls">
+          <label class="inline-control" title="Báo vàng khi số ngày còn lại nhỏ hơn hoặc bằng mức này">
+            <span>Nhắc trước</span>
+            <input type="number" id="remindDaysInput" min="1" max="14" value="3" />
+            <span>ngày</span>
+          </label>
+
+          <span class="ctrl-sep" aria-hidden="true"></span>
+
+          <label class="switch-control" title="Khi châu Âu / Mỹ vào giờ mùa Hè (DST), giờ đăng VN lùi sớm 1 tiếng">
+            <input type="checkbox" id="dstToggle" />
+            <span class="switch-track"></span>
+            <span>Giờ Hè (DST -1h)</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="ledger-wrap">
+        <table class="ledger-table">
+          <thead>
+            <tr>
+              <th style="width: 195px;">Thời hạn &amp; Tiến độ</th>
+              <th style="width: 260px;">Kênh &amp; Định dạng</th>
+              <th>Mốc gần nhất → Kỳ đăng tiếp theo</th>
+              <th style="width: 150px;">Nhịp đăng</th>
+              <th style="width: 175px; text-align: right;">Xác nhận lên lịch</th>
+            </tr>
+          </thead>
+          <tbody id="queueTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- SECTION 2: LỊCH BIỂU TẦM NHÌN 14 NGÀY -->
+    <section class="panel" aria-labelledby="matrixHeading">
+      <div class="panel-header">
+        <div class="panel-title-wrap">
+          <h2 id="matrixHeading" class="panel-title">Lịch biểu <span id="horizonTitleSpan">14</span> ngày tới</h2>
+          <span class="panel-subtitle">Kiểm tra các ngày trùng lịch nhiều kênh để chủ động dựng trước</span>
+        </div>
+
+        <div class="panel-header-right">
+          <div class="legend-inline">
+            <span class="legend-item"><span class="cal-tag cal-tag-scheduled">✓ Đã đặt</span></span>
+            <span class="legend-item"><span class="cal-tag cal-tag-due">● Kỳ cần đặt</span></span>
+            <span class="legend-item"><span class="cal-tag cal-tag-proj">Chu kỳ sau</span></span>
+          </div>
+
+          <div class="segmented-horizon" role="group" aria-label="Chọn số ngày hiển thị">
+            <button type="button" class="seg-btn" data-horizon="10">10 ngày</button>
+            <button type="button" class="seg-btn active" data-horizon="14">14 ngày</button>
+            <button type="button" class="seg-btn" data-horizon="21">21 ngày</button>
+            <button type="button" class="seg-btn" data-horizon="30">30 ngày</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="matrix-scroll">
+        <table class="matrix-table">
+          <thead id="matrixHead"></thead>
+          <tbody id="matrixBody"></tbody>
+          <tfoot id="matrixFoot"></tfoot>
+        </table>
+      </div>
+    </section>
+
+    <!-- SECTION 3: BẢNG GRID CẤU HÌNH ĐỘNG TỪNG KÊNH -->
+    <section class="panel" aria-labelledby="configHeading">
+      <div class="panel-header">
+        <div class="panel-title-wrap">
+          <h2 id="configHeading" class="panel-title">Cấu hình kênh &amp; chu kỳ phát hành</h2>
+          <span class="panel-subtitle">Bấm thẳng vào từng ô trong bảng để sửa nhanh · Kéo <kbd>⋮⋮</kbd> để đổi thứ tự kênh · Để trống ô chu kỳ nếu không làm Shorts</span>
+        </div>
+        <button type="button" id="addChannelBtn" class="btn btn-solid btn-sm">
+          <i data-lucide="plus"></i>
+          <span>Thêm kênh</span>
+        </button>
+      </div>
+
+      <div class="config-grid-wrap">
+        <table class="config-grid" id="channelsGrid">
+          <thead>
+            <tr>
+              <th style="width: 215px;">Kênh &amp; Thị trường</th>
+              <th style="width: 84px;">Định dạng</th>
+              <th style="width: 92px;">Chu kỳ</th>
+              <th style="width: 62px;">SL / kỳ</th>
+              <th style="width: 165px;">Giờ đăng (VN → Bản địa)</th>
+              <th style="width: 178px;">Mốc gần nhất / Đặt đến</th>
+              <th style="width: 150px;">Hạn kỳ tới</th>
+              <th>Ghi chú</th>
+              <th style="width: 116px; text-align: right;">Chốt nhanh</th>
+            </tr>
+          </thead>
+          <!-- Các <tbody class="channel-tbody"> (mỗi kênh 2 dòng Long & Shorts) được render tại đây -->
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal Xuất data.js -->
+  <div id="exportModal" class="modal-backdrop" hidden>
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="exportModalTitle">
+      <div class="modal-head">
+        <h3 id="exportModalTitle">Xuất file <code>data.js</code> cho GitHub Pages</h3>
+        <button type="button" id="closeModalBtn" class="btn btn-ghost btn-sm">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+      <p class="modal-desc">
+        Dữ liệu hằng ngày được lưu tự động trên trình duyệt. Khi muốn cập nhật cố định lên repo GitHub Pages cho mọi
+        thiết bị, hãy tải <code>data.js</code> về ghi đè vào thư mục dự án rồi <code>git push</code>.
+      </p>
+      <textarea id="exportCodeArea" class="code-editor" readonly></textarea>
+      <div class="modal-foot">
+        <button type="button" id="copyDataJsCodeBtn" class="btn btn-outline">
+          <i data-lucide="copy"></i>
+          <span>Copy mã JS</span>
+        </button>
+        <button type="button" id="downloadDataJsBtn" class="btn btn-solid">
+          <i data-lucide="download"></i>
+          <span>Tải file data.js</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Floating Toast + Undo -->
+  <div id="toast" class="toast-bar" hidden>
+    <span id="toastText"></span>
+    <button type="button" id="toastUndoBtn" class="toast-undo" hidden>Hoàn tác</button>
+  </div>
+
+  <!-- Vendor Libraries (CDN, hoạt động trực tiếp trên GitHub Pages & local) -->
+  <script src="https://cdn.jsdelivr.net/npm/lucide@0.469.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/l10n/vn.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.6/Sortable.min.js"></script>
+
+  <!-- App Data & Logic -->
+  <script src="./data.js"></script>
+  <script src="./app.js"></script>
+</body>
+
+</html>
